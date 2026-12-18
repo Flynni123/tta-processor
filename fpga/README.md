@@ -17,6 +17,17 @@ cd fpga/de10lite
 Danach `tta_de10lite.qpf` in Quartus öffnen, kompilieren und per USB-Blaster laden.
 Das Programm steckt im Bitstream; nach jedem neuen `build_program.sh` neu kompilieren.
 
+### Windows-Rechner (x86)
+
+1. Quartus Prime Lite für Windows installieren, im Installer nur MAX 10 auswählen.
+2. USB-Blaster-Treiber: Board anschließen, im Geräte-Manager das unbekannte Gerät
+   „USB-Blaster“ → Treiber aktualisieren → Ordner `quartus\drivers` im Quartus-Installationsordner.
+3. Programm assemblieren (Git Bash: `./build_program.sh …`, Python 3 nötig) oder `build/` vom Mac kopieren.
+4. `tta_de10lite.qpf` öffnen, *Start Compilation*, dann *Tools → Programmer*: Hardware Setup
+   USB-Blaster, Modus JTAG, `output_files/tta_de10lite.sof` hinzufügen, *Start*.
+5. UART: Adapter wie unten verdrahten, COM-Port im Geräte-Manager ablesen, mit PuTTY
+   (Serial, COMx, 115200) verbinden.
+
 ### Mac mit Apple Silicon
 
 Quartus gibt es nur für Windows und Linux auf x86. Bewährter Weg:
