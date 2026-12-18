@@ -9,7 +9,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-This is a 16-bit processor with a **transport-triggered architecture (TTA)**. It has exactly one instruction:
+**TriggerHappy** is a 16-bit processor with a **transport-triggered architecture (TTA)**. It has exactly one instruction:
 *move*. Every 16-bit instruction copies a value from a source port to a destination port. Writing to a
 *trigger port* of a function unit starts its operation, e.g. `R0 -> ALU.A` followed by `#1 -> ALU.ADD`
 computes `ALU.R = R0 + 1`.

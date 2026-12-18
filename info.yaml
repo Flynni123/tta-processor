@@ -1,6 +1,6 @@
 # Tiny Tapeout project information
 project:
-  title:        "TTA Processor"      # Project title
+  title:        "TriggerHappy"      # Project title
   author:       "Finn Kulling"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "16-bit transport-triggered (move-only) CPU with UART and QSPI program/data memory"      # One line description of what your project does
