@@ -1,6 +1,6 @@
-# TTA-Assembler: Grammatik (Entwurf v0.1)
+# TTA-Assembler: Grammatik (Entwurf v0.2)
 
-Stand: 2026-12-18. Grundlage ist der [ISA-Entwurf v0.1](https://claude.ai/artifact/Rh3ui9pjBhvgm9gsMGJWQU).
+Stand: 2026-12-18 (v0.2: `main`-Pflicht, Funktionen mit `inline`/`keep`). Grundlage ist der [ISA-Entwurf v0.1](https://claude.ai/artifact/Rh3ui9pjBhvgm9gsMGJWQU).
 
 Eine Quellzeile beschreibt genau einen Move, also genau einen Takt. Die Schreibweise
 übernimmt die Beispiele aus dem ISA-Entwurf unverändert: `Quelle -> Ziel`.
@@ -8,6 +8,7 @@ Eine Quellzeile beschreibt genau einen Move, also genau einen Takt. Die Schreibw
 ```asm
         .equ   LIMIT, 10
 
+main:
 start:  #0      -> R0
 loop:   R0      -> OUT
         R0      -> ALU.A
@@ -48,15 +49,18 @@ source      = port_src | constant ;
 constant    = "#" expr | NAME ;            (* bare Marke/.equ-Name = Kurzform von "#name" *)
 dest        = port_dst ;
 
-pseudo      = "nop" | "halt" | "ret" ;
+pseudo      = "nop" | "halt" | [ guard ] "ret" | "call" NAME ;
 
-directive   = ".text" | ".data"
+directive   = ".func" NAME { keyword } | ".endfunc"
+            | ".text" | ".data"
             | ".org"   expr
             | ".equ"   NAME "," expr
             | ".alias" NAME "," port
             | ".word"  expr { "," expr }
             | ".space" expr
             | ".ascii" STRING | ".asciz" STRING ;
+
+keyword     = "inline" | "keep" ;
 
 expr        = or_e ;
 or_e        = xor_e { "|" xor_e } ;
@@ -118,9 +122,60 @@ Jeder Pseudo-Befehl ist genau ein Move, damit ein Programm und sein Listing 1:1 
 | ------ | ------------------ | --------- | --------------------------------------------- |
 | `nop`  | `R0 -> R0`         | `0x0000`  | ein Takt ohne Wirkung (löscht IMMH-Präfix)    |
 | `halt` | `#0 -> PC.JR`      | `0xE000`  | Endlosschleife auf sich selbst; der Emulator hält hier an |
-| `ret`  | `PC.RA -> PC.JMP`  | `0x0317`  | Rückkehr aus Unterprogramm                    |
+| `ret`  | `PC.RA -> PC.JMP`  | `0x0317`  | Rückkehr aus Unterprogramm, Guard erlaubt (`?1 ret`) |
+| `call f` | `f -> PC.CALL`   | –         | Unterprogramm aufrufen (bei `inline`: Rumpf einfügen) |
 
-## 6. Abschnitte und Daten
+## 6. Programmstart und Funktionen
+
+### Pflicht-Einstieg `main`
+
+Jedes Programm braucht die Marke `main` im `.text`-Abschnitt, sonst bricht der Assembler mit
+einem Fehler ab. Nach dem Reset beginnt die Hardware bei Adresse 0. Liegt `main` nicht dort,
+setzt der Assembler an Adresse 0 automatisch einen Sprung `main -> PC.JR` (ein Befehl, bei
+großer Entfernung zwei). Liegt `main` schon bei 0, entfällt der Sprung.
+
+`main` kann eine einfache Marke sein (`main:`) oder eine Funktion (`.func main`). `main` darf
+nicht `inline` sein.
+
+### Funktionsblöcke
+
+Eine Funktion ist ein Block zwischen `.func` und `.endfunc`. Hinter dem Namen stehen optional
+Schlüsselwörter, die steuern, wie der Assembler die Funktion behandelt:
+
+```asm
+.func double inline
+        R0      -> ALU.A
+        R0      -> ALU.ADD
+        ALU.R   -> R0
+        ret
+.endfunc
+
+.func main
+        #21     -> R0
+        call double            ; Rumpf wird hier eingesetzt, kein Sprung
+        R0      -> OUT
+        halt
+.endfunc
+```
+
+| Schlüsselwort | Wirkung |
+| ------------- | ------- |
+| *(keins)*     | normale Funktion: Aufruf über `PC.CALL`, Rückkehr über `ret` |
+| `inline`      | jeder `call` wird durch eine Kopie des Rumpfs ersetzt; die Funktion selbst wird nicht abgelegt |
+| `keep`        | Funktion wird abgelegt, auch wenn sie nie aufgerufen wird (sonst entfernt der Assembler unbenutzte Funktionen) |
+
+Regeln:
+
+- Marken innerhalb eines `.func`-Blocks sind lokal. `loop:` darf also in mehreren Funktionen
+  vorkommen. Jede eingefügte Kopie einer `inline`-Funktion bekommt eigene Marken.
+- Beim Einfügen fällt ein `ret` am Ende weg. Ein `ret` mitten im Rumpf wird zu einem Sprung ans
+  Ende der Kopie, `?1 ret` zu `ende -> PC.JT` und `?0 ret` zu `ende -> PC.JF`.
+- Eine `inline`-Funktion darf sich nicht selbst aufrufen, auch nicht über Umwege. Ihre Adresse
+  kann man nicht nehmen (`double -> R0` ist dann ein Fehler).
+- Code außerhalb von `.func`-Blöcken bleibt erlaubt und wird immer abgelegt, wie bisher.
+- Weitere Schlüsselwörter lassen sich später ergänzen; unbekannte sind ein Fehler.
+
+## 7. Abschnitte und Daten
 
 Programm (Flash) und Daten (PSRAM) haben getrennte Adressräume, beide wortadressiert, 16 Bit pro Wort.
 
@@ -142,7 +197,7 @@ next:   R0      -> LSU.LD
         ...
 ```
 
-## 7. Ausgabe
+## 8. Ausgabe
 
 | Datei    | Inhalt                                                                 |
 | -------- | ---------------------------------------------------------------------- |
@@ -151,15 +206,16 @@ next:   R0      -> LSU.LD
 | `.dhex`  | Initialwerte des Datenspeichers (nur wenn `.data` belegt ist)          |
 | `.lst`   | Adresse, Kodierung und Quellzeile, Marken mit Adresse                  |
 
-## 8. Move-IR für den späteren Compiler
+## 9. Move-IR für den späteren Compiler
 
 Der Assembler arbeitet intern in drei Schritten. Der Compiler steigt später in Schritt 2 ein und muss
 weder Offsets noch IMMH-Präfixe selbst berechnen:
 
 1. **Parser:** Text → Liste von IR-Objekten.
-2. **Move-IR:** `Move(guard, src, dst)`, `Label(name)`, `Directive(...)`. `src` ist ein `Port` oder ein
+2. **Move-IR:** `Move(guard, src, dst)`, `Label(name)`, `Directive(...)` und
+   `Func(name, keywords, body)`. `src` ist ein `Port` oder ein
    `Const(expr)`; Ausdrücke bleiben symbolisch (`Sym("loop")`, `BinOp(...)`).
-3. **Backend:** Layout mit Relaxation (kurz/lang), Marken auflösen, kodieren, Dateien schreiben.
+3. **Backend:** Inlining, unbenutzte Funktionen entfernen, Startsprung zu `main`, Layout mit Relaxation (kurz/lang), Marken auflösen, kodieren, Dateien schreiben.
 
 Der Compiler erzeugt also entweder Assembler-Text oder direkt Move-IR-Objekte. Beides landet im selben
 Backend, und `tta.asm` kann die IR jederzeit wieder als Text ausgeben (`ir → .s`), etwa zum Debuggen.
