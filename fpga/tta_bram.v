@@ -5,8 +5,8 @@
  * Ersetzt auf dem FPGA und in der Simulation den QSPI-Speicher (Flash bzw. PSRAM).
  *
  *   req   Ein-Takt-Puls mit addr (und wdata, wenn we = 1)
- *   ack   Ein-Takt-Puls genau LATENCY Takte nach req; bei Lesen liegt rdata an
- *         und bleibt bis zur nächsten Anfrage stabil
+ *   ack   Ein-Takt-Puls genau LATENCY Takte nach req; bei Lesen liegt rdata
+ *         in diesem Takt an
  *
  * LATENCY = 1 entspricht echtem Block-RAM (ein Move pro Takt). Größere Werte
  * simulieren langsamen Speicher, damit das Anhalten des Kerns getestet wird.
@@ -32,7 +32,7 @@ module tta_bram #(
     input  wire [15:0] addr,
     input  wire [15:0] wdata,
     output wire        ack,
-    output reg  [15:0] rdata
+    output wire [15:0] rdata
 );
 
   localparam WORDS = 1 << ADDR_BITS;
@@ -67,14 +67,16 @@ module tta_bram #(
 `endif
   end
 
-  // --- Speicherzugriff (ein Port, synchrones Lesen: wird zu Block-RAM) ----------
+  // --- Speicherzugriff -----------------------------------------------------------
+  // Genau die Single-Port-Vorlage von Quartus (synchrones Lesen in jedem Takt,
+  // Schreiben mit Enable), damit daraus sicher Block-RAM wird. Gelesen wird also
+  // auch ohne req; der Kern nutzt rdata nur im Takt von ack.
   wire [ADDR_BITS-1:0] a = addr[ADDR_BITS-1:0];
+  reg  [15:0] q;
 
   always @(posedge clk) begin
-    if (req) begin
-      if (we) mem[a] <= wdata;
-      else    rdata  <= mem[a];
-    end
+    if (req && we) mem[a] <= wdata;
+    q <= mem[a];
   end
 
   // --- Antwort nach LATENCY Takten ----------------------------------------------
@@ -85,5 +87,14 @@ module tta_bram #(
     else pipe <= {pipe, req};
   end
   assign ack = pipe[LATENCY-1];
+
+  // Bei LATENCY > 1 das gelesene Wort bis zur Antwort festhalten.
+  reg        req_q;
+  reg [15:0] hold;
+  always @(posedge clk) begin
+    req_q <= req;
+    if (req_q) hold <= q;
+  end
+  assign rdata = (LATENCY == 1) ? q : hold;
 
 endmodule
