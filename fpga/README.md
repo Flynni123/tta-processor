@@ -15,8 +15,36 @@ cd fpga/de10lite
 ```
 
 Danach `tta_de10lite.qpf` in Quartus öffnen, kompilieren und per USB-Blaster laden.
-Das Programm steckt im Bitstream; nach jedem neuen `build_program.sh` neu kompilieren
-(oder in Quartus *Update Memory Initialization File* und nur den Assembler laufen lassen).
+Das Programm steckt im Bitstream; nach jedem neuen `build_program.sh` neu kompilieren.
+
+### Mac mit Apple Silicon
+
+Quartus gibt es nur für Windows und Linux auf x86. Bewährter Weg:
+
+1. Windows 11 ARM in einer VM (Parallels oder UTM), darin Quartus Prime Lite (Windows)
+   mit MAX-10-Gerätedatei installieren. Das Repo über den freigegebenen Mac-Ordner öffnen.
+2. `build_program.sh` auf dem Mac ausführen, in der VM kompilieren.
+3. In der VM eine SVF-Datei erzeugen:
+   `quartus_cpf -c -q 12.0MHz -g 3.3 -n p output_files/tta_de10lite.sof tta_de10lite.svf`
+4. Auf dem Mac laden (der USB-Blaster-Treiber unter Windows ARM ist unzuverlässig):
+   `brew install openfpgaloader`, dann `openFPGALoader -c usb-blaster tta_de10lite.svf`
+
+Die `.sof`/`.svf` landet nur im SRAM des FPGAs und ist nach dem Ausschalten weg.
+
+### UART am Mac
+
+3,3-V-USB-UART-Adapter (FT232, CP2102 oder CH340), **nicht** VCC/5 V anschließen:
+
+| Adapter | DE10-Lite JP1 |
+| --- | --- |
+| RXD | Pin 1 (GPIO 0, TX des Prozessors) |
+| TXD | Pin 2 (GPIO 1, RX des Prozessors) |
+| GND | Pin 12 |
+
+```bash
+ls /dev/cu.*                                 # z. B. /dev/cu.usbserial-A10K1234
+screen /dev/cu.usbserial-A10K1234 115200     # beenden: Ctrl-A, dann K, dann y
+```
 
 | Board | Funktion |
 | --- | --- |
