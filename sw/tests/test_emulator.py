@@ -1,14 +1,22 @@
 from pathlib import Path
 
 from tta.assembler import assemble
-from tta.emulator import TTA
+from tta.emulator import TTA, load_image
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
+def build(src):
+    """Assembliert, schreibt die Ausgabedateien und lädt sie wieder, wie `python -m tta run`."""
+    import tempfile
+    d = Path(tempfile.mkdtemp(prefix="tta-"))
+    assemble(src).write(d / "prog")
+    return load_image(d / "prog.hex")
+
+
 def run(src, **kw):
-    res = assemble(src)
-    cpu = TTA(res.text, res.data, **kw)
+    prog, data = build(src)
+    cpu = TTA(prog, data, **kw)
     cpu.run(200_000)
     return cpu
 
@@ -18,8 +26,7 @@ def run_example(name, **kw):
 
 
 def test_counter_counts_0_to_9_and_repeats():
-    res = assemble((EXAMPLES / "counter.s").read_text())
-    cpu = TTA(res.text)
+    cpu = TTA(*build((EXAMPLES / "counter.s").read_text()))
     cpu.run(200)
     assert not cpu.halted
     assert cpu.out_values[:20] == list(range(10)) * 2
@@ -38,8 +45,7 @@ def test_hello_uart():
 
 
 def test_echo():
-    res = assemble((EXAMPLES / "echo.s").read_text())
-    cpu = TTA(res.text)
+    cpu = TTA(*build((EXAMPLES / "echo.s").read_text()))
     cpu.uart_send("hi.")
     cpu.run(100_000)
     assert cpu.halted and cpu.tx_text == "hi."
@@ -79,9 +85,9 @@ def test_call_and_ret():
 
 
 def test_uart_rx_overflow():
-    res = assemble("main: #0 -> UART.DIV\nwait: #-1 -> ALU.A\n #0 -> ALU.ADD\n"
+    prog, _ = build("main: #0 -> UART.DIV\nwait: #-1 -> ALU.A\n #0 -> ALU.ADD\n"
                    " UART.OF -> ALU.A\n #0 -> CMP.EQ\n wait -> PC.JT\n UART.RX -> R0\n halt")
-    cpu = TTA(res.text)
+    cpu = TTA(prog)
     cpu.uart_send(bytes(range(1, 11)))
     cpu.run(10_000)
     assert cpu.halted and cpu.regs[0] == 1
@@ -91,3 +97,11 @@ def test_uart_rx_overflow():
 def test_in_pins():
     cpu = run("main: IN -> R0\n halt", in_pins=0xFF)
     assert cpu.regs[0] == 0x7F
+
+
+def test_bin_and_hex_images_are_identical(tmp_path):
+    res = assemble((EXAMPLES / "hello.s").read_text())
+    res.write(tmp_path / "hello")
+    hex_prog, data = load_image(tmp_path / "hello.hex")
+    bin_prog, _ = load_image(tmp_path / "hello.bin")
+    assert hex_prog == bin_prog == res.text and data == res.data

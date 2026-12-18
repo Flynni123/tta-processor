@@ -6,6 +6,7 @@ Ein Move pro Takt; die Wartezeiten der QSPI-Befehlsholung sind noch nicht modell
 from __future__ import annotations
 
 from collections import deque
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -248,3 +249,34 @@ class TTA:
                 f"ALU.A={self.alu_a:#06x}  ALU.R={self.alu_r:#06x}  FLAG={self.flag}  "
                 f"LSU.ADDR={self.lsu_addr:#06x}  LSU.R={self.lsu_r:#06x}  PC.RA={self.ra:#06x}  "
                 f"OUT={self.out:#04x}")
+
+
+def read_hex(path: str | Path) -> list[int]:
+    """Liest eine .hex/.dhex-Datei (ein Wort pro Zeile, $readmemh-Format)."""
+    words = []
+    for line in Path(path).read_text().splitlines():
+        line = line.split("//")[0].strip()
+        if line and not line.startswith("@"):
+            words += [int(t, 16) for t in line.split()]
+    return words
+
+
+def read_bin(path: str | Path) -> list[int]:
+    raw = Path(path).read_bytes()
+    if len(raw) % 2:
+        raise ValueError(f"{path}: ungerade Länge, keine 16-Bit-Worte")
+    return [int.from_bytes(raw[i:i + 2], "big") for i in range(0, len(raw), 2)]
+
+
+def load_image(program: str | Path, data: str | Path | None = None) -> tuple[list[int], list[int]]:
+    """Lädt Programm (.hex/.bin) und Datenspeicher (.dhex) aus den Ausgabedateien des Assemblers."""
+    program = Path(program)
+    if program.suffix == ".bin":
+        prog = read_bin(program)
+    elif program.suffix == ".hex":
+        prog = read_hex(program)
+    else:
+        raise ValueError(f"{program}: erwartet .hex oder .bin")
+    if data is None and program.with_suffix(".dhex").exists():
+        data = program.with_suffix(".dhex")
+    return prog, (read_hex(data) if data else [])

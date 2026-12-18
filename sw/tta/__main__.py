@@ -11,13 +11,9 @@ import sys
 from pathlib import Path
 
 from .assembler import assemble_file
-from .emulator import TTA
+from .emulator import TTA, load_image
 from .ir import AsmError, format_program
 from .parser import parse
-
-
-def _read_hex(path: Path) -> list[int]:
-    return [int(t, 16) for t in path.read_text().split() if not t.startswith(("//", "@"))]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,11 +22,13 @@ def main(argv: list[str] | None = None) -> int:
 
     a = sub.add_parser("asm", help="assemblieren")
     a.add_argument("source")
-    a.add_argument("-o", "--output", help="Basisname der Ausgabe (Standard: neben der Quelle)")
+    a.add_argument("-o", "--output", help="Basisname der Ausgabe (Standard: build/<name> neben der Quelle)")
 
     r = sub.add_parser("run", help="im Emulator ausführen")
-    r.add_argument("program", help=".s (wird assembliert) oder .hex")
-    r.add_argument("--data", help=".dhex mit Initialwerten des Datenspeichers")
+    r.add_argument("program", help=".hex oder .bin aus dem Assembler; eine .s-Datei wird zuerst "
+                                   "assembliert und dann aus den geschriebenen Dateien geladen")
+    r.add_argument("--data", help=".dhex mit Initialwerten (Standard: gleichnamige .dhex, falls vorhanden)")
+    r.add_argument("-o", "--output", help="bei .s: Basisname der Ausgabe (Standard: build/<name> neben der Quelle)")
     r.add_argument("--max-cycles", type=int, default=1_000_000)
     r.add_argument("--trace", action="store_true", help="jeden Move ausgeben")
     r.add_argument("--in", dest="in_pins", type=lambda s: int(s, 0), default=0, help="Wert der IN-Pins")
@@ -46,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "asm":
             res = assemble_file(args.source)
-            base = Path(args.output) if args.output else Path(args.source).with_suffix("")
+            src = Path(args.source)
+            base = Path(args.output) if args.output else src.parent / "build" / src.stem
             for p in res.write(base):
                 print(p)
             print(f"{len(res.text)} Befehlsworte, {len(res.data)} Datenworte")
@@ -55,14 +54,14 @@ def main(argv: list[str] | None = None) -> int:
             src = Path(args.source)
             sys.stdout.write(format_program(parse(src.read_text(), str(src))))
             return 0
-        # run
+        # run: der Emulator lädt immer die Ausgabedateien des Assemblers
         path = Path(args.program)
-        if path.suffix == ".hex":
-            prog = _read_hex(path)
-            data = _read_hex(Path(args.data)) if args.data else []
-        else:
-            res = assemble_file(path)
-            prog, data = res.text, res.data
+        if path.suffix == ".s":
+            base = Path(args.output) if args.output else path.parent / "build" / path.stem
+            assemble_file(path).write(base)
+            path = base.with_suffix(".hex")
+            print(f"assembliert nach {path}", file=sys.stderr)
+        prog, data = load_image(path, args.data)
         cpu = TTA(prog, data, in_pins=args.in_pins, uart_timing=not args.no_uart_timing)
         cpu.on_tx = lambda b: (sys.stdout.write(chr(b)), sys.stdout.flush())
         if args.trace:
@@ -91,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"kein halt nach {args.max_cycles} Takten", file=sys.stderr)
             return 2
         return 0
+    except (OSError, ValueError) as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        return 1
     except AsmError as e:
         print(f"Fehler: {e}", file=sys.stderr)
         if e.loc and e.loc.text:

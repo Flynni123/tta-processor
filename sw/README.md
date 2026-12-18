@@ -3,13 +3,16 @@
 Python ≥ 3.10, keine Abhängigkeiten außer `pytest` für die Tests. Alle Befehle aus dem Ordner `sw/`.
 
 ```bash
-python -m tta asm examples/hello.s -o build/hello     # .hex .bin .lst (.dhex)
-python -m tta run examples/hello.s                     # assemblieren und ausführen
-python -m tta run examples/echo.s --rx "abc." --trace  # UART-Eingabe, jeder Move auf stderr
-python -m tta run build/hello.hex --data build/hello.dhex
+python -m tta asm examples/hello.s                     # -> examples/build/hello.{hex,bin,lst,dhex}
+python -m tta run examples/build/hello.hex             # Emulator lädt die Assembler-Ausgabe (.dhex automatisch)
+python -m tta run examples/build/hello.bin             # dasselbe aus dem Flash-Abbild
+python -m tta run examples/echo.s --rx "abc." --trace  # Kurzform: erst assemblieren, dann die Dateien laden
 python -m tta ir  examples/double.s                    # Move-IR wieder als Text
 python -m pytest tests
 ```
+
+Der Emulator arbeitet nur auf den Ausgabedateien des Assemblers (`.hex` oder `.bin`, dazu `.dhex`), nie auf der
+Move-IR. Bei einer `.s`-Datei schreibt `run` zuerst die Dateien nach `build/` und lädt dann genau diese.
 
 Die Grammatik steht in [`docs/assembler.md`](../docs/assembler.md).
 
