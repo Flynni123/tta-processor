@@ -4,6 +4,7 @@
  *
  * OUT hält die unteren 7 Bit des zuletzt geschriebenen Werts. IN wird über zwei
  * Flipflops einsynchronisiert, ein Pinwechsel ist also zwei Takte später sichtbar.
+ * Der Synchronisierer läuft auch während Reset, damit IN gleich danach stimmt.
  */
 
 `default_nettype none
@@ -22,15 +23,13 @@ module tta_io (
   assign in_val = in_s2;
 
   always @(posedge clk) begin
-    if (!rst_n) begin
-      out_pins <= 7'd0;
-      in_s1    <= 7'd0;
-      in_s2    <= 7'd0;
-    end else begin
-      if (we_out) out_pins <= value[6:0];
-      in_s1 <= in_pins;
-      in_s2 <= in_s1;
-    end
+    in_s1 <= in_pins;
+    in_s2 <= in_s1;
+  end
+
+  always @(posedge clk) begin
+    if (!rst_n)      out_pins <= 7'd0;
+    else if (we_out) out_pins <= value[6:0];
   end
 
 endmodule

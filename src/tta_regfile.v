@@ -19,17 +19,22 @@ module tta_regfile #(
     input  wire [15:0] wdata
 );
 
+  // Einzelne Register statt eines Speicherfelds, damit die Synthese genau
+  // NUM_REGS x 16 Flipflops anlegt.
   reg [15:0] regs [0:NUM_REGS-1];
 
   assign rdata = (raddr < NUM_REGS) ? regs[raddr] : 16'd0;
 
-  integer i;
-  always @(posedge clk) begin
-    if (!rst_n) begin
-      for (i = 0; i < NUM_REGS; i = i + 1) regs[i] <= 16'd0;
-    end else if (we && waddr < NUM_REGS) begin
-      regs[waddr] <= wdata;
+  genvar g;
+  generate
+    for (g = 0; g < NUM_REGS; g = g + 1) begin : gen_reg
+      always @(posedge clk) begin
+        if (!rst_n)
+          regs[g] <= 16'd0;
+        else if (we && waddr == g)
+          regs[g] <= wdata;
+      end
     end
-  end
+  endgenerate
 
 endmodule

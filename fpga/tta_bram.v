@@ -40,24 +40,32 @@ module tta_bram #(
   reg [15:0] mem [0:WORDS-1];
 
   // --- Anfangsinhalt ----------------------------------------------------------
-  integer i;
-  initial begin
-    for (i = 0; i < WORDS; i = i + 1) mem[i] = 16'd0;
-    if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
-  end
-
+  // Auf dem FPGA ist der Block-RAM ohnehin mit 0 vorbelegt; die Schleife läuft
+  // nur in der Simulation (Quartus und Yosys begrenzen konstante Schleifen).
 `ifndef SYNTHESIS
   // synthesis translate_off
+  integer i;
   reg [8*512-1:0] plus_file;
   reg [8*64-1:0]  plus_fmt;
+  // synthesis translate_on
+`endif
+
   initial begin
+`ifndef SYNTHESIS
+    // synthesis translate_off
+    for (i = 0; i < WORDS; i = i + 1) mem[i] = 16'd0;
+    // synthesis translate_on
+`endif
+    if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
+`ifndef SYNTHESIS
+    // synthesis translate_off
     if (PLUSARG != "") begin
       plus_fmt = {PLUSARG, "=%s"};
       if ($value$plusargs(plus_fmt, plus_file)) $readmemh(plus_file, mem);
     end
-  end
-  // synthesis translate_on
+    // synthesis translate_on
 `endif
+  end
 
   // --- Speicherzugriff (ein Port, synchrones Lesen: wird zu Block-RAM) ----------
   wire [ADDR_BITS-1:0] a = addr[ADDR_BITS-1:0];

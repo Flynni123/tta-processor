@@ -1,0 +1,20 @@
+# Kern-Tests gegen den Emulator
+
+```bash
+source ../../.venv/bin/activate
+pytest -v test_runner.py                 # alle Speicherlatenzen
+pytest -v test_runner.py -k lat1-1       # nur Block-RAM-Timing
+TTA_SEED=7 pytest test_runner.py         # andere Zufallsprogramme
+```
+
+`test_runner.py` baut `tb_soc.v` (Kern + Block-RAM, 64K Worte) für die Latenzen
+1/1, 3/1, 1/4 und 5/7 (Programm/Daten) und startet `test_core.py`:
+
+- Beispielprogramme aus `sw/examples` und gezielte Tests (Guard, IMMH, Sprünge, ALU-Grenzwerte,
+  IN, UART-Queue-Überlauf) sowie 25 Zufallsprogramme mit je 300 Moves.
+- Vor jedem ausgeführten Befehl wird der Architekturzustand mit dem Python-Emulator verglichen.
+  Bei Latenz 1/1 muss der Kern zusätzlich einen Move pro Takt schaffen, dann stimmt auch das
+  UART-Timing taktgenau.
+- UART TX wird am Pin mitgeschnitten, RX am Pin eingespeist.
+
+Mit `TTA_DUMP=1` schreibt die Testbench `tb_soc.fst` (hier im Ordner) für Surfer.
