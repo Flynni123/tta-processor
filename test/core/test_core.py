@@ -12,7 +12,7 @@ from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, Timer
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, with_timeout
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sw"))
@@ -22,8 +22,10 @@ from tta.assembler import assemble  # noqa: E402
 from tta.emulator import TTA  # noqa: E402
 
 EXAMPLES = ROOT / "sw" / "examples"
+TT_TOP = os.environ.get("TTA_TOP") == "tt"   # Tiny-Tapeout-Top mit SPI-Flash und -PSRAM
 IMEM_LAT, DMEM_LAT = (int(x) for x in os.environ.get("TTA_LAT", "1,1").split(","))
-FAST = IMEM_LAT == 1 and DMEM_LAT == 1     # ein Move pro Takt, zeitgenau wie der Emulator
+FAST = IMEM_LAT == 1 and DMEM_LAT == 1 and not TT_TOP   # ein Move pro Takt, zeitgenau wie der Emulator
+CLK_NS = 20 if TT_TOP else 10
 REGS = ("r0", "r1", "r2", "r3", "r4", "r5")
 
 
@@ -32,7 +34,11 @@ class Soc:
     def __init__(self, dut):
         self.dut = dut
         self.loaded = {"imem": 0, "dmem": 0}
-        cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
+        cocotb.start_soon(Clock(dut.clk, CLK_NS, unit="ns").start())
+        if TT_TOP:
+            self.mems = {"imem": dut.flash.mem, "dmem": dut.psram.mem}
+        else:
+            self.mems = {"imem": dut.soc.imem.mem, "dmem": dut.soc.dmem.mem}
 
     async def load(self, prog, data=(), in_pins=0):
         """Speicher beschreiben (während Reset) und den Kern starten."""
@@ -42,7 +48,7 @@ class Soc:
         dut.in_pins.value = in_pins & 0x7F
         await ClockCycles(dut.clk, 2)
         for name, words in (("imem", prog), ("dmem", data)):
-            mem = getattr(dut.soc, name).mem
+            mem = self.mems[name]
             n = max(len(words), self.loaded[name])
             for i in range(n):
                 mem[i].value = words[i] if i < len(words) else 0
@@ -63,7 +69,7 @@ class Soc:
         }
 
     def mem(self, a, b):
-        m = self.dut.soc.dmem.mem
+        m = self.mems["dmem"]
         return [int(m[i].value) for i in range(a, b)]
 
 
@@ -85,19 +91,22 @@ async def lockstep(soc: Soc, emu: TTA, max_moves=200_000, timing=FAST):
     timing=True verlangt zusätzlich einen Move pro Takt (nur bei Latenz 1/1)."""
     dut = soc.dut
     moves = 0
-    idle = 0
     while not emu.halted and moves < max_moves:
         await FallingEdge(dut.clk)
         if not int(dut.exec.value):
-            idle += 1
             assert not (timing and moves > 0), f"Kern hat bei Befehl {moves} angehalten"
-            assert idle < 10_000, "Kern führt keine Befehle mehr aus"
-            continue
-        idle = 0
+            # bis zum nächsten ausgeführten Befehl warten (langsamer Speicher)
+            await with_timeout(RisingEdge(dut.exec), 2_000_000, "ns")
+            await FallingEdge(dut.clk)
+            if not int(dut.exec.value):
+                continue
         hw, ref = soc.state(), emu_state(emu)
         assert hw == ref, f"Abweichung vor Befehl {moves} (PC {ref['pc']:#06x}): {diff(hw, ref)}"
         emu.step()
         moves += 1
+    if TT_TOP:
+        assert int(dut.bus_errors.value) == 0, "SPI-Bus verletzt"
+        assert int(dut.flash.errors.value) == 0 and int(dut.psram.errors.value) == 0
     return moves
 
 
@@ -308,7 +317,8 @@ async def test_uart_rx_queue_overflow(dut):
     soc = Soc(dut)
     prog, data = build("\n".join(lines))
     await soc.load(prog, data)
-    await ClockCycles(dut.clk, 20 * IMEM_LAT)   # UART.DIV ist gesetzt
+    while int(dut.uart_div.value) != 9:       # warten, bis UART.DIV gesetzt ist
+        await ClockCycles(dut.clk, 10)
     msg = bytes(range(0x41, 0x4B))   # "ABCDEFGHIJ"
     await uart_send(dut, msg, 10)
     dut.in_pins.value = 1
@@ -352,7 +362,7 @@ def random_program(rng: random.Random, n: int) -> list[int]:
 async def test_random_programs(dut):
     rng = random.Random(int(os.environ.get("TTA_SEED", "1")))
     soc = Soc(dut)
-    for _ in range(25):
+    for _ in range(int(os.environ.get("TTA_RANDOM_N", "25"))):
         prog = random_program(rng, 300)
         data = [rng.randrange(0x10000) for _ in range(64)]
         pins = rng.randrange(128)
@@ -361,8 +371,8 @@ async def test_random_programs(dut):
         await lockstep(soc, emu)
         await ClockCycles(dut.clk, DMEM_LAT + 2)
         touched = sorted({a for a in range(0x10000) if emu.mem[a]} | set(range(64)))
-        hw_mem = [int(dut.soc.dmem.mem[a].value) for a in touched]
+        hw_mem = [int(soc.mems["dmem"][a].value) for a in touched]
         assert hw_mem == [emu.mem[a] for a in touched], "Datenspeicher weicht ab"
         # Datenspeicher für den nächsten Durchlauf wieder auf 0
         for a in touched:
-            dut.soc.dmem.mem[a].value = 0
+            soc.mems["dmem"][a].value = 0

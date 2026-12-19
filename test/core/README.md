@@ -17,4 +17,9 @@ TTA_SEED=7 pytest test_runner.py         # andere Zufallsprogramme
   UART-Timing taktgenau.
 - UART TX wird am Pin mitgeschnitten, RX am Pin eingespeist.
 
+Zusätzlich läuft `test_tt_top`: derselbe Testsatz über den Tiny-Tapeout-Top `tt_um_flynni123_tta`
+mit SPI-Controller, gegen Verhaltensmodelle von Flash (CS0) und PSRAM (CS1) aus `spi_mem_model.v`
+(Takt 50 MHz, 10 Zufallsprogramme; `TTA_RANDOM_N` ändert die Zahl). `tb_tt.v` prüft nebenbei,
+dass nie zwei Chip-Selects gleichzeitig aktiv sind.
+
 Mit `TTA_DUMP=1` schreibt die Testbench `tb_soc.fst` (hier im Ordner) für Surfer.
