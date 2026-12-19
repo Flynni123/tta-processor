@@ -25,6 +25,7 @@ project:
     - "tta_io.v"
     - "tta_uart.v"
     - "tta_pc.v"
+    - "tta_spi_mem.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

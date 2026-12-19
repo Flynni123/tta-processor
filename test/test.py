@@ -22,8 +22,8 @@ async def test_reset_pins(dut):
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 20)
 
-    # CS0, MOSI, SCK, CS1, CS2 sind Ausgänge, alle Chip-Selects inaktiv
-    assert dut.uio_oe.value == 0b1100_1011
+    # alles außer MISO ist Ausgang, nach Reset alle Chip-Selects inaktiv
+    assert dut.uio_oe.value == 0b1111_1011
     assert int(dut.uio_out.value) & 0b1100_0001 == 0b1100_0001
     # UART TX ruht auf 1, OUT ist nach Reset 0
     assert int(dut.uo_out.value) == 0b0001_0000
