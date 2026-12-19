@@ -49,8 +49,9 @@ An assembler and the emulator are in the `sw/` folder of the repository (`python
 
 1. Plug the QSPI Pmod into the bidirectional PMOD port and load the assembled program (`.bin`) into its flash,
    and connect a 3.3 V USB-UART adapter: adapter RX to `uo[4]` (UART TX), adapter TX to `ui[3]` (UART RX).
-2. Set the clock to 50 MHz and release reset.
-3. Run `sw/examples/hello.s`: it prints `Hallo, TTA!` at 115200 baud (`UART.DIV = 433` at 50 MHz).
+2. Set the clock to 25 MHz and release reset.
+3. Run `sw/examples/hello.s` with `UART.DIV = 216` (115200 baud at 25 MHz; the example uses 433 for the 50 MHz FPGA board):
+   it prints `Hallo, TTA!`.
 4. The remaining 7 input pins are readable via the `IN` port and the 7 output pins follow the `OUT` port;
    `sw/examples/counter.s` counts 0–9 on the outputs.
 

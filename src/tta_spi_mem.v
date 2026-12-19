@@ -15,7 +15,8 @@
  *
  * SCK = Takt / (2 * HALF). Gelesen wird am Ende der Low-Phase, also HALF Takte
  * nach der fallenden SCK-Flanke, bei der der Speicher sein Bit ausgibt. HALF = 2
- * gibt bei 50 MHz 12,5 MHz SCK und 40 ns für Pad- und Speicherverzögerung.
+ * gibt bei 50 MHz 12,5 MHz SCK und 40 ns für Pad- und Speicherverzögerung
+ * (bei 25 MHz auf dem Chip: 6,25 MHz SCK und 80 ns).
  *
  * Nach dem Reset wartet der Controller STARTUP Takte, bevor er den ersten Zugriff
  * startet (das PSRAM braucht 150 µs nach dem Einschalten).
